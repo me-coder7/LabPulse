@@ -5,8 +5,37 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sqlite3
+from typing import Any
 
 DEFAULT_DB_PATH = Path("data") / "labpulse.db"
+
+UPSERT_PROFESSOR_SQL = (
+    "INSERT INTO professors (professor_id, name, institution, country_code, openalex_url, "
+    "new_first_authors_24m, grant_coverage_scope, active_grant_runway_months, updated_at) "
+    "VALUES (:professor_id, :name, :institution, :country_code, :openalex_url, "
+    ":new_first_authors_24m, :grant_coverage_scope, :active_grant_runway_months, :updated_at) "
+    "ON CONFLICT(professor_id) DO UPDATE SET name=excluded.name, institution=excluded.institution, "
+    "country_code=excluded.country_code, openalex_url=excluded.openalex_url, "
+    "grant_coverage_scope=excluded.grant_coverage_scope, updated_at=excluded.updated_at;"
+)
+
+UPSERT_PAPER_SQL = (
+    "INSERT INTO papers (paper_id, professor_id, doi_url, title, abstract, pub_year, "
+    "is_pi_last_author, embedding_row_idx) VALUES (:paper_id, :professor_id, :doi_url, :title, "
+    ":abstract, :pub_year, :is_pi_last_author, :embedding_row_idx) "
+    "ON CONFLICT(paper_id) DO UPDATE SET professor_id=excluded.professor_id, doi_url=excluded.doi_url, "
+    "title=excluded.title, abstract=excluded.abstract, pub_year=excluded.pub_year, "
+    "is_pi_last_author=excluded.is_pi_last_author, "
+    "embedding_row_idx=COALESCE(excluded.embedding_row_idx, papers.embedding_row_idx);"
+)
+
+UPSERT_GRANT_SQL = (
+    "INSERT INTO grants (grant_id, professor_id, agency, title, award_amount_usd, end_date, match_confidence) "
+    "VALUES (:grant_id, :professor_id, :agency, :title, :award_amount_usd, :end_date, :match_confidence) "
+    "ON CONFLICT(grant_id) DO UPDATE SET professor_id=excluded.professor_id, agency=excluded.agency, "
+    "title=excluded.title, award_amount_usd=excluded.award_amount_usd, end_date=excluded.end_date, "
+    "match_confidence=excluded.match_confidence;"
+)
 
 EXPECTED_TABLES: tuple[str, ...] = (
     "professors",
@@ -126,6 +155,21 @@ def init_db(db_path: str | Path = DEFAULT_DB_PATH) -> Path:
     finally:
         conn.close()
     return resolved_path
+
+
+def upsert_professor(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Insert or update a professor row without triggering cascade deletes."""
+    conn.execute(UPSERT_PROFESSOR_SQL, row)
+
+
+def upsert_paper(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Insert or update a paper row while preserving any computed embedding_row_idx."""
+    conn.execute(UPSERT_PAPER_SQL, row)
+
+
+def upsert_grant(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Insert or update an active grant record."""
+    conn.execute(UPSERT_GRANT_SQL, row)
 
 
 def _parse_args() -> argparse.Namespace:

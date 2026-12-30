@@ -11,7 +11,7 @@ import pytest
 
 from src.db.schema import get_connection
 from src.etl.fetch_openalex import run_etl
-from src.etl.openalex_client import OpenAlexClient, reconstruct_abstract
+from src.etl.openalex_client import OpenAlexClient, OpenAlexRateLimitError, reconstruct_abstract
 
 
 def test_reconstruct_abstract_handles_valid_and_empty_inputs() -> None:
@@ -60,6 +60,18 @@ def test_openalex_client_retries_on_rate_limit_and_server_error(
     sent_params = session.get.call_args.kwargs["params"]
     assert sent_params["mailto"] == "tester@example.com"
     assert sent_params["api_key"] == "test-key"
+
+
+def test_openalex_client_fails_fast_on_large_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify daily budget 429 with huge Retry-After raises immediately without sleeping."""
+    monkeypatch.setattr("src.etl.openalex_client.time.sleep", lambda _: pytest.fail("Should not sleep"))
+    session = MagicMock()
+    session.headers = {}
+    session.get.return_value = MagicMock(status_code=429, headers={"Retry-After": "20188"})
+
+    client = OpenAlexClient(max_retry_wait=30.0, session=session)
+    with pytest.raises(OpenAlexRateLimitError):
+        client.get("institutions", params={"search": "MIT"})
 
 
 class _FakeOpenAlexClient:
@@ -130,76 +142,75 @@ class _FakeOpenAlexClient:
 
         if endpoint == "works":
             flt = params.get("filter", "")
-            if "A101" in flt:
-                return {
-                    "results": [
-                        {
-                            "id": "https://openalex.org/W1",
-                            "doi": "https://doi.org/10.1000/p1",
-                            "title": "Sparse Retrieval",
-                            "publication_year": 2025,
-                            "abstract_inverted_index": {"Sparse": [0], "retrieval": [1]},
-                            "authorships": [{"author": {"id": "https://openalex.org/A9"}}, {"author": {"id": "https://openalex.org/A101"}}],
-                        },
-                        {
-                            "id": "https://openalex.org/W2",
-                            "doi": "https://doi.org/10.1000/p2",
-                            "title": "Dense Retrieval",
-                            "publication_year": 2026,
-                            "abstract_inverted_index": {"Dense": [0], "vectors": [1]},
-                            "authorships": [{"author": {"id": "https://openalex.org/A101"}}],
-                        },
-                        {
-                            "id": "https://openalex.org/W3",
-                            "doi": None,
-                            "title": "Missing DOI",
-                            "publication_year": 2025,
-                            "abstract_inverted_index": {"Skip": [0]},
-                            "authorships": [],
-                        },
-                        {
-                            "id": "https://openalex.org/W4",
-                            "doi": "https://doi.org/10.1000/p4",
-                            "title": "Missing Abstract",
-                            "publication_year": 2025,
-                            "abstract_inverted_index": None,
-                            "authorships": [],
-                        },
-                    ]
-                }
-            if "A202" in flt:
-                return {
-                    "results": [
-                        {
-                            "id": "https://openalex.org/W6",
-                            "doi": "https://doi.org/10.1000/p6",
-                            "title": "Distributed ML",
-                            "publication_year": 2025,
-                            "abstract_inverted_index": {"Distributed": [0], "training": [1]},
-                            "authorships": [{"author": {"id": "https://openalex.org/A202"}}],
-                        },
-                        {
-                            "id": "https://openalex.org/W7",
-                            "doi": "https://doi.org/10.1000/p7",
-                            "title": "Compiler Kernels",
-                            "publication_year": 2026,
-                            "abstract_inverted_index": {"Kernel": [0], "fusion": [1]},
-                            "authorships": [{"author": {"id": "https://openalex.org/A202"}}],
-                        },
-                    ]
-                }
-            return {
-                "results": [
+            works_by_author = {
+                "A101": [
+                    {
+                        "id": "https://openalex.org/W1",
+                        "doi": "https://doi.org/10.1000/p1",
+                        "title": "Sparse Retrieval",
+                        "publication_year": 2025,
+                        "abstract_inverted_index": {"Sparse": [0], "retrieval": [1]},
+                        "authorships": [{"author": {"id": "https://openalex.org/A9"}}, {"author": {"id": "https://openalex.org/A101"}}],
+                    },
+                    {
+                        "id": "https://openalex.org/W2",
+                        "doi": "https://doi.org/10.1000/p2",
+                        "title": "Dense Retrieval",
+                        "publication_year": 2026,
+                        "abstract_inverted_index": {"Dense": [0], "vectors": [1]},
+                        "authorships": [{"author": {"id": "https://openalex.org/A101"}}],
+                    },
+                    {
+                        "id": "https://openalex.org/W3",
+                        "doi": None,
+                        "title": "Missing DOI",
+                        "publication_year": 2025,
+                        "abstract_inverted_index": {"Skip": [0]},
+                        "authorships": [{"author": {"id": "https://openalex.org/A101"}}],
+                    },
+                    {
+                        "id": "https://openalex.org/W4",
+                        "doi": "https://doi.org/10.1000/p4",
+                        "title": "Missing Abstract",
+                        "publication_year": 2025,
+                        "abstract_inverted_index": None,
+                        "authorships": [{"author": {"id": "https://openalex.org/A101"}}],
+                    },
+                ],
+                "A201": [
                     {
                         "id": "https://openalex.org/W5",
                         "doi": "https://doi.org/10.1000/p5",
                         "title": "Only One Valid Paper",
                         "publication_year": 2025,
                         "abstract_inverted_index": {"Single": [0], "paper": [1]},
-                        "authorships": [],
+                        "authorships": [{"author": {"id": "https://openalex.org/A201"}}],
                     }
-                ]
+                ],
+                "A202": [
+                    {
+                        "id": "https://openalex.org/W6",
+                        "doi": "https://doi.org/10.1000/p6",
+                        "title": "Distributed ML",
+                        "publication_year": 2025,
+                        "abstract_inverted_index": {"Distributed": [0], "training": [1]},
+                        "authorships": [{"author": {"id": "https://openalex.org/A202"}}],
+                    },
+                    {
+                        "id": "https://openalex.org/W7",
+                        "doi": "https://doi.org/10.1000/p7",
+                        "title": "Compiler Kernels",
+                        "publication_year": 2026,
+                        "abstract_inverted_index": {"Kernel": [0], "fusion": [1]},
+                        "authorships": [{"author": {"id": "https://openalex.org/A202"}}],
+                    },
+                ],
             }
+            matched = []
+            for aid, items in works_by_author.items():
+                if aid in flt:
+                    matched.extend(items)
+            return {"results": matched}
         raise ValueError(f"Unexpected endpoint: {endpoint}")
 
 
@@ -215,11 +226,13 @@ def test_run_etl_upsert_idempotency_and_skip_rules(tmp_path: Path) -> None:
     )
     db_path = tmp_path / "test.db"
     ckpt_path = tmp_path / "ckpt.json"
+    auth_path = tmp_path / "authorships.jsonl"
 
     client = _FakeOpenAlexClient()
     stats1 = run_etl(
         seed_path=seed_path, db_path=db_path, checkpoint_path=ckpt_path,
-        max_profs_per_uni=10, reset_checkpoint=True, client=client,  # type: ignore[arg-type]
+        max_profs_per_uni=10, reset_checkpoint=True, workers=1,
+        authorships_path=auth_path, client=client,  # type: ignore[arg-type]
     )
     assert stats1["professors_upserted"] == 2
     assert stats1["papers_upserted"] == 4
@@ -230,7 +243,8 @@ def test_run_etl_upsert_idempotency_and_skip_rules(tmp_path: Path) -> None:
     # Re-run with reset_checkpoint=True to verify SQLite upserts stay strictly idempotent.
     stats2 = run_etl(
         seed_path=seed_path, db_path=db_path, checkpoint_path=ckpt_path,
-        max_profs_per_uni=10, reset_checkpoint=True, client=client,  # type: ignore[arg-type]
+        max_profs_per_uni=10, reset_checkpoint=True, workers=1,
+        authorships_path=auth_path, client=client,  # type: ignore[arg-type]
     )
     assert stats2["professors_upserted"] == 2
 
@@ -249,12 +263,14 @@ def test_run_etl_upsert_idempotency_and_skip_rules(tmp_path: Path) -> None:
     assert len(papers) == 4
     assert papers[0]["abstract"] == "Sparse retrieval"
     assert papers[0]["is_pi_last_author"] == 1
+    assert auth_path.exists()
 
     # Re-run without reset to verify checkpoint skips already-completed universities.
     calls_before = len(client.calls)
     stats3 = run_etl(
         seed_path=seed_path, db_path=db_path, checkpoint_path=ckpt_path,
-        max_profs_per_uni=10, reset_checkpoint=False, client=client,  # type: ignore[arg-type]
+        max_profs_per_uni=10, reset_checkpoint=False, workers=1,
+        authorships_path=auth_path, client=client,  # type: ignore[arg-type]
     )
     assert stats3["universities_skipped_checkpoint"] == 2
     assert len(client.calls) == calls_before
