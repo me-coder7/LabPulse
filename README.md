@@ -25,13 +25,15 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
    - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
 
-### Current Status & Known Scope Boundaries (Phase 0)
+### Current Status & Known Scope Boundaries (Day 2 — Phase 1A)
 
-- **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) are complete and unit-tested (`N = 5` schema/seed unit tests passing; ETL, retrieval, and UI ship in Phases 1–3).
-- **Documented Limitation:** NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. Non-US universities in Europe and India are explicitly tagged `OUT_OF_SCOPE` for federal grant checks and scored on re-normalized method fit + student influx weights.
+- **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
+- **Phase 1A (OpenAlex ETL):** Polite-pool OpenAlex client (`src/etl/openalex_client.py`) and resumable faculty/works fetcher (`src/etl/fetch_openalex.py`) implemented and verified (`N = 8` unit tests passing; 3-university live smoke test ingested `45` professors and `566` unique recent papers across MIT, Stanford, and CMU).
+- **Documented Limitation:** NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. Non-US universities in Europe and India are explicitly tagged `OUT_OF_SCOPE` for federal grant checks and scored on re-normalized method fit + student influx weights. Grant joining (`fetch_grants.py`), velocity (`compute_velocity.py`), embeddings, and UI ship in upcoming phases.
 
 ## Documentation
 
+- [`docs/LabPulse_SRS.pdf`](docs/LabPulse_SRS.pdf) — Exported Master SRS with architecture and 14-day SDLC workflow diagrams
 - [`docs/01_MASTER_SRS.md`](docs/01_MASTER_SRS.md) — Master Software Requirements Specification (`FR-01`–`FR-12`, `NFR-01`–`NFR-07`, SQLite schema)
 - [`docs/02_WORKFLOWS_AND_SDLC.md`](docs/02_WORKFLOWS_AND_SDLC.md) — Mermaid diagrams, XML workflow contracts, 14-day SDLC, risk register
 - [`docs/03_GITHUB_EOD_PLAYBOOK.md`](docs/03_GITHUB_EOD_PLAYBOOK.md) — Target repository structure and daily EOD GitHub workflow
@@ -47,9 +49,15 @@ python -m venv .venv
 # 2. Install pinned dependencies
 pip install -r requirements.txt
 
-# 3. Initialize the SQLite database schema (creates data/labpulse.db)
+# 3. Configure optional OpenAlex polite pool email
+Copy-Item .env.example .env
+
+# 4. Initialize the SQLite database schema (creates data/labpulse.db)
 python -m src.db.schema
 
-# 4. Run the test suite
+# 5. Run a 3-university OpenAlex smoke test
+python -m src.etl.fetch_openalex --limit-unis 3 --max-profs-per-uni 15
+
+# 6. Run the unit test suite
 pytest -v
 ```
