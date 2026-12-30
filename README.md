@@ -25,11 +25,15 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
    - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
 
-### Current Status & Known Scope Boundaries (Day 2 — Phase 1A)
+### Current Status & Known Scope Boundaries (Phase 1 ETL — In Progress)
 
 - **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
-- **Phase 1A (OpenAlex ETL):** Polite-pool OpenAlex client (`src/etl/openalex_client.py`) and resumable faculty/works fetcher (`src/etl/fetch_openalex.py`) implemented and verified (`N = 8` unit tests passing; 3-university live smoke test ingested `45` professors and `566` unique recent papers across MIT, Stanford, and CMU).
-- **Documented Limitation:** NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. Non-US universities in Europe and India are explicitly tagged `OUT_OF_SCOPE` for federal grant checks and scored on re-normalized method fit + student influx weights. Grant joining (`fetch_grants.py`), velocity (`compute_velocity.py`), embeddings, and UI ship in upcoming phases.
+- **Phase 1 (ETL, Velocity & Grants — `8/50` universities ingested so far):**
+  - Implemented `src/etl/fetch_openalex.py` (batched 36m works + resumable checkpointing), `src/etl/compute_velocity.py` (24m first-author velocity + single-author/alphabetical edge-case flagging), `src/etl/fetch_grants.py` (active NSF Awards + NIH RePORTER v2 fuzzy matcher `>= 0.88`), and `src/etl/validate_db.py` (`data/etl_report.json`).
+  - Verified on `N = 13` offline unit tests (`pytest -v` passing) and `763` US CS/AI professors (`8,050` papers, `100.0%` valid DOIs, `183` active grants across `138` faculty; `mean_new_first_authors_24m = 3.36`, `max = 26`).
+- **Documented Limitations:**
+  - Remaining `43` universities from `data/seed_universities.json` are paused on OpenAlex's unauthenticated `$0.10/day` IP budget (`phase_1_gate_met: false` until resumed with `OPENALEX_API_KEY` or after daily reset).
+  - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. Non-US universities in Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks and scored on re-normalized method fit + student influx weights. Retrieval embeddings, offline evaluation, FastAPI, and UI ship in Phases 2–3.
 
 ## Documentation
 
@@ -55,9 +59,16 @@ Copy-Item .env.example .env
 # 4. Initialize the SQLite database schema (creates data/labpulse.db)
 python -m src.db.schema
 
-# 5. Run a 3-university OpenAlex smoke test
-python -m src.etl.fetch_openalex --limit-unis 3 --max-profs-per-uni 15
+# 5. Ingest OpenAlex faculty & 36m works (resumable; use --limit-unis 3 for a fast smoke test)
+python -m src.etl.fetch_openalex
 
-# 6. Run the unit test suite
+# 6. Compute 24-month junior first-author velocity and match active NSF/NIH grants
+python -m src.etl.compute_velocity
+python -m src.etl.fetch_grants
+
+# 7. Validate SQLite integrity and export data/etl_report.json
+python -m src.etl.validate_db
+
+# 8. Run the unit test suite
 pytest -v
 ```

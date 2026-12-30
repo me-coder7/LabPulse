@@ -2,6 +2,13 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2026-12-30 (Phase 1B/1C — Velocity & NSF/NIH Grant Join)
+
+- Implemented `src/etl/compute_velocity.py` (`FR-04`, `WF-01` Step 2) to count unique 24-month junior first-authors where the PI is last author, skip single-author works (`123` skipped), and flag suspected alphabetical-order theory PIs (`12` flagged).
+- Upgraded `src/etl/openalex_client.py` with thread-local sessions and `OpenAlexRateLimitError` fail-fast on daily budget limits, and batched `/works` queries (`10` authors/call) in `src/etl/fetch_openalex.py`.
+- Implemented `src/etl/fuzzy_match.py`, `src/etl/fetch_grants.py`, and `src/etl/validate_db.py`, matching `183` active federal grants (`167` NSF, `16` NIH) across `138` of the `763` currently ingested US professors (`8` universities, `8,050` papers, `100.0%` valid DOIs) and exporting `data/etl_report.json` (`phase_1_gate_met: false` pending remaining `43` universities after OpenAlex daily quota reset / API key).
+- Added offline unit tests in `tests/test_velocity.py` and `tests/test_grants_and_validation.py` (`N = 13` tests passing).
+
 ## 2026-12-30 (Day 2 — Phase 1A: OpenAlex ETL)
 
 - Added `.env.example`, lightweight OpenAlex polite-pool REST client (`src/etl/openalex_client.py`) with `429`/`5xx` exponential backoff and `reconstruct_abstract()`.

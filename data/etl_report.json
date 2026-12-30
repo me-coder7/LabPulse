@@ -1,0 +1,24 @@
+{
+  "generated_at": "2026-12-30T16:43:11Z",
+  "total_professors": 763,
+  "total_papers": 8050,
+  "valid_doi_pct": 100.0,
+  "empty_abstract_count": 0,
+  "professors_by_country": {
+    "US": 763
+  },
+  "professors_by_grant_scope": {
+    "US_FEDERAL_CHECKED": 763
+  },
+  "total_active_grants": 183,
+  "active_grants_by_agency": {
+    "NIH": 16,
+    "NSF": 167
+  },
+  "professors_with_active_grants": 138,
+  "mean_new_first_authors_24m": 3.36,
+  "max_new_first_authors_24m": 26,
+  "mean_us_grant_runway_months": 3.68,
+  "max_us_grant_runway_months": 84.04,
+  "phase_1_gate_met": false
+}
