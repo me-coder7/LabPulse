@@ -2,6 +2,13 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2026-12-31 (Phase 2A — Hybrid Retrieval & Transparent Scoring)
+
+- Verified `torch==2.16.0+cpu`, `transformers==4.57.6`, and `adapters==1.3.0` on Python 3.13.7 and pinned them in `requirements.txt`.
+- Implemented `src/retrieval/encode_corpus.py` (`--export-jsonl`, CUDA/CPU `--encode`, `--sync-db`) and `src/retrieval/encoder.py` using `allenai/specter2_base` + `allenai/specter2` (proximity adapter) and `allenai/specter2_adhoc_query` (measured `31.3 ms` warm CPU query latency).
+- Implemented `src/retrieval/hybrid.py` (`BM25Okapi` index cached to `data/bm25.pkl`, top-150 cosine + lexical tracks, max + padded top-2 mean aggregation, RRF `k = 60`, top-3 paper + keyword evidence) and `src/ranking/scorer.py` (`log1p` normalization, US `0.55/0.25/0.20` and non-US `0.73/0.27` re-normalized weights, region & `grant_only` filters).
+- Exported `45,422` papers to `data/raw/papers_to_encode.jsonl` for Colab T4 GPU encoding and verified `N = 20` offline unit tests (`tests/test_retrieval.py`, `tests/test_scoring.py`, `pytest -v`).
+
 ## 2026-12-31 (Phase 1 Complete — Tag `v0.1-etl`)
 
 - Resumed OpenAlex ingestion across all `50` seed universities (`30` US, `12` EU, `8` IN), populating `4,958` active CS/AI professors (`2,959` `US_FEDERAL_CHECKED`, `1,999` `OUT_OF_SCOPE`) and `45,422` unique papers (`100.0%` valid DOIs, `0` empty abstracts).

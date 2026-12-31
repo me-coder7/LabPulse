@@ -25,16 +25,17 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
    - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
 
-### Current Status & Known Scope Boundaries (Phase 1 Complete — `v0.1-etl`)
+### Current Status & Known Scope Boundaries (Phase 2A — Retrieval & Scoring)
 
 - **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
-- **Phase 1 (`v0.1-etl` — Full 50-University Corpus & Active Grants):**
-  - Populated `4,958` active CS/AI professors across all `50` seeded universities (`2,959` US, `1,199` EU, `800` India) and `45,422` unique 36-month papers (`100.0%` valid DOIs, `0` empty abstracts) via `src/etl/fetch_openalex.py`.
-  - Computed 24-month first-author velocity (`mean = 3.05`, `max = 27`, `59` alphabetical-order PIs flagged) via `src/etl/compute_velocity.py`.
-  - Matched `896` active federal grants (`777` NSF, `119` NIH) across `587` US faculty (`mean runway = 4.24` months, `max = 84.01` months) via `src/etl/fetch_grants.py`, and verified `phase_1_gate_met: true` in [`data/etl_report.json`](data/etl_report.json) (`N = 13` unit tests passing).
+- **Phase 1 (`v0.1-etl`):** Populated `4,958` active CS/AI professors across `50` seeded universities (`2,959` US, `1,199` EU, `800` India), `45,422` unique 36-month papers (`100.0%` valid DOIs), 24-month author velocity (`mean = 3.05`, `max = 27`), and `896` active federal grants (`777` NSF, `119` NIH across `587` US faculty) — `phase_1_gate_met: true` in [`data/etl_report.json`](data/etl_report.json).
+- **Phase 2A (Hybrid Retrieval & Transparent Scoring):**
+  - Implemented `SPECTER2` corpus (`allenai/specter2_base` + `allenai/specter2` proximity adapter) and CPU query encoder (`allenai/specter2_adhoc_query`, `31.3 ms` warm CPU latency) in `src/retrieval/encode_corpus.py` and `src/retrieval/encoder.py`.
+  - Implemented `BM25` + cosine RRF (`k = 60`) aggregation in `src/retrieval/hybrid.py` and log-scaled transparent scoring with non-US weight re-normalization (`0.73` / `0.27`) in `src/ranking/scorer.py` (`N = 20` offline unit tests passing).
+  - Exported all `45,422` papers to `data/raw/papers_to_encode.jsonl` ready for Colab T4 GPU encoding (`--encode` -> `data/embeddings.npy` -> `--sync-db`).
 - **Documented Limitations:**
   - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. All `1,999` non-US professors across Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks (`0` grants linked, `active_grant_runway_months IS NULL`) and scored on re-normalized method fit + student influx weights.
-  - Hybrid `SPECTER2` + `BM25` retrieval, offline benchmark evaluation, FastAPI, and Streamlit UI ship in Phases 2–3.
+  - Full-corpus `embeddings.npy` encoding, offline benchmark (`eval/run_benchmark.py`), FastAPI, and Streamlit UI ship next in Phases 2B–3.
 
 ## Documentation
 
@@ -70,6 +71,11 @@ python -m src.etl.fetch_grants
 # 7. Validate SQLite integrity and export data/etl_report.json
 python -m src.etl.validate_db
 
-# 8. Run the unit test suite
+# 8. Export corpus JSONL for Colab T4 GPU encoding, encode embeddings, and sync row indices
+python -m src.retrieval.encode_corpus --export-jsonl
+python -m src.retrieval.encode_corpus --encode
+python -m src.retrieval.encode_corpus --sync-db
+
+# 9. Run the unit test suite
 pytest -v
 ```
