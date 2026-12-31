@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 import torch
 
 from src.db.schema import get_connection, init_db
-from src.retrieval.encode_corpus import export_jsonl, sync_db
+from src.retrieval.encode_corpus import _load_records, export_jsonl, sync_db
 from src.retrieval.encoder import Specter2QueryEncoder, l2_normalize
 from src.retrieval.hybrid import (
     BM25CorpusIndex,
@@ -188,3 +189,38 @@ def test_query_encoder_and_export_sync_roundtrip(tmp_path: Path) -> None:
     finally:
         conn.close()
     assert rows == {"W1": 0, "W2": 1}
+
+
+def test_load_records_handles_unicode_line_sep_and_truncated_json(tmp_path: Path) -> None:
+    """Verify _load_records preserves literal \\u2028/\\u2029 and reports failing line numbers."""
+    jsonl_path = tmp_path / "papers.jsonl"
+    # Write literal U+2028 and U+2029 inside JSON string (ensure_ascii=False).
+    line1 = json.dumps({"paper_id": "W1", "title": "T1", "abstract": "LineA\u2028LineB\u2029LineC"}, ensure_ascii=False)
+    line2 = json.dumps({"paper_id": "W2", "title": "T2", "abstract": "Normal"})
+    jsonl_path.write_text(f"{line1}\n{line2}\n", encoding="utf-8")
+
+    loaded = _load_records(jsonl_path, tmp_path / "unused.db", limit=None)
+    assert len(loaded) == 2
+    assert loaded[0]["abstract"] == "LineA\u2028LineB\u2029LineC"
+    assert len(_load_records(jsonl_path, tmp_path / "unused.db", limit=1)) == 1
+
+    bad_path = tmp_path / "truncated.jsonl"
+    bad_path.write_text(f"{line1}\n{{\"paper_id\": \"W_TRUNC", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 2"):
+        _load_records(bad_path, tmp_path / "unused.db", limit=None)
+
+
+def test_download_artifacts_skips_present_and_errors_when_unconfigured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify scripts/download_artifacts.py skips existing files and fails cleanly if unconfigured."""
+    from scripts.download_artifacts import ensure_artifacts
+
+    monkeypatch.delenv("LABPULSE_HF_REPO_ID", raising=False)
+    monkeypatch.delenv("LABPULSE_DB_URL", raising=False)
+    monkeypatch.delenv("LABPULSE_EMBEDDINGS_URL", raising=False)
+
+    with pytest.raises(RuntimeError, match="Missing"):
+        ensure_artifacts(data_dir=tmp_path)
+
+    (tmp_path / "labpulse.db").write_bytes(b"sqlite")
+    (tmp_path / "embeddings.npy").write_bytes(b"npy")
+    assert ensure_artifacts(data_dir=tmp_path) == {"labpulse.db": "present", "embeddings.npy": "present"}

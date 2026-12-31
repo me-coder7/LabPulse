@@ -2,6 +2,12 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2026-12-31 (Phase 2B — Offline Eval Gate & JSONL/Artifact Hardening)
+
+- Implemented `eval/run_benchmark.py` and `tests/test_eval.py` against `niharshah/goldstandard-reviewer-paper-match` (`d_20_1`, `58` reviewers, `463` queries, `1,653` untied pairs) and logged reproducible metrics to `eval/results.json`: `hybrid_rrf` achieved `0.3342` overall error (`297.28 ms` p95), outperforming `bm25_only` (`0.3479`) and `specter2_only` (`0.3382`).
+- Hardened `_load_records()` in `src/retrieval/encode_corpus.py` to iterate line-by-line (preserving literal `\u2028`/`\u2029` in abstracts) and report exact line numbers on `JSONDecodeError`, with regression tests in `tests/test_retrieval.py`.
+- Added deployment artifact helper `scripts/download_artifacts.py` (`LABPULSE_HF_REPO_ID` / direct URL overrides).
+
 ## 2026-12-31 (Phase 2A — Hybrid Retrieval & Transparent Scoring)
 
 - Verified `torch==2.16.0+cpu`, `transformers==4.57.6`, and `adapters==1.3.0` on Python 3.13.7 and pinned them in `requirements.txt`.

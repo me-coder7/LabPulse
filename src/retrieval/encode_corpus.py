@@ -50,8 +50,19 @@ def export_jsonl(
 
 def _load_records(jsonl_path: Path, db_path: Path, limit: int | None) -> list[dict[str, str]]:
     if jsonl_path.is_file():
-        records = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        return records[:limit] if limit is not None else records
+        records: list[dict[str, str]] = []
+        with jsonl_path.open("r", encoding="utf-8") as fh:
+            for line_no, raw_line in enumerate(fh, start=1):
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    records.append(json.loads(line))
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"Malformed JSON in {jsonl_path} at line {line_no}: {exc}") from exc
+                if limit is not None and len(records) >= limit:
+                    break
+        return records
     from src.db.schema import get_connection
 
     conn = get_connection(db_path)

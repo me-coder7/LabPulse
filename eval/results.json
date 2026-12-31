@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-12-31T14:47:06Z",
+  "dataset": "niharshah/goldstandard-reviewer-paper-match (d_20_1)",
+  "num_reviewers": 58,
+  "num_queries": 463,
+  "num_archive_papers": 856,
+  "strategies": {
+    "bm25_only": {
+      "overall_error_rate": 0.3479,
+      "n_overall": 1653,
+      "easy_diff_ge_2_error_rate": 0.2308,
+      "n_easy_diff_ge_2": 429,
+      "hard_diff_eq_1_error_rate": 0.3307,
+      "n_hard_diff_eq_1": 251,
+      "hard_diff_le_1_error_rate": 0.4107,
+      "n_hard_diff_le_1": 918,
+      "p50_latency_ms": 18.63,
+      "p95_latency_ms": 30.15
+    },
+    "specter2_only": {
+      "overall_error_rate": 0.3382,
+      "n_overall": 1653,
+      "easy_diff_ge_2_error_rate": 0.2378,
+      "n_easy_diff_ge_2": 429,
+      "hard_diff_eq_1_error_rate": 0.3386,
+      "n_hard_diff_eq_1": 251,
+      "hard_diff_le_1_error_rate": 0.3856,
+      "n_hard_diff_le_1": 918,
+      "p50_latency_ms": 164.09,
+      "p95_latency_ms": 239.09
+    },
+    "hybrid_rrf": {
+      "overall_error_rate": 0.3342,
+      "n_overall": 1653,
+      "easy_diff_ge_2_error_rate": 0.2238,
+      "n_easy_diff_ge_2": 429,
+      "hard_diff_eq_1_error_rate": 0.3386,
+      "n_hard_diff_eq_1": 251,
+      "hard_diff_le_1_error_rate": 0.3981,
+      "n_hard_diff_le_1": 918,
+      "p50_latency_ms": 206.86,
+      "p95_latency_ms": 297.28
+    }
+  }
+}
