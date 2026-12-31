@@ -25,15 +25,16 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
    - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
 
-### Current Status & Known Scope Boundaries (Phase 1 ETL — In Progress)
+### Current Status & Known Scope Boundaries (Phase 1 Complete — `v0.1-etl`)
 
 - **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
-- **Phase 1 (ETL, Velocity & Grants — `8/50` universities ingested so far):**
-  - Implemented `src/etl/fetch_openalex.py` (batched 36m works + resumable checkpointing), `src/etl/compute_velocity.py` (24m first-author velocity + single-author/alphabetical edge-case flagging), `src/etl/fetch_grants.py` (active NSF Awards + NIH RePORTER v2 fuzzy matcher `>= 0.88`), and `src/etl/validate_db.py` (`data/etl_report.json`).
-  - Verified on `N = 13` offline unit tests (`pytest -v` passing) and `763` US CS/AI professors (`8,050` papers, `100.0%` valid DOIs, `183` active grants across `138` faculty; `mean_new_first_authors_24m = 3.36`, `max = 26`).
+- **Phase 1 (`v0.1-etl` — Full 50-University Corpus & Active Grants):**
+  - Populated `4,958` active CS/AI professors across all `50` seeded universities (`2,959` US, `1,199` EU, `800` India) and `45,422` unique 36-month papers (`100.0%` valid DOIs, `0` empty abstracts) via `src/etl/fetch_openalex.py`.
+  - Computed 24-month first-author velocity (`mean = 3.05`, `max = 27`, `59` alphabetical-order PIs flagged) via `src/etl/compute_velocity.py`.
+  - Matched `896` active federal grants (`777` NSF, `119` NIH) across `587` US faculty (`mean runway = 4.24` months, `max = 84.01` months) via `src/etl/fetch_grants.py`, and verified `phase_1_gate_met: true` in [`data/etl_report.json`](data/etl_report.json) (`N = 13` unit tests passing).
 - **Documented Limitations:**
-  - Remaining `43` universities from `data/seed_universities.json` are paused on OpenAlex's unauthenticated `$0.10/day` IP budget (`phase_1_gate_met: false` until resumed with `OPENALEX_API_KEY` or after daily reset).
-  - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. Non-US universities in Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks and scored on re-normalized method fit + student influx weights. Retrieval embeddings, offline evaluation, FastAPI, and UI ship in Phases 2–3.
+  - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. All `1,999` non-US professors across Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks (`0` grants linked, `active_grant_runway_months IS NULL`) and scored on re-normalized method fit + student influx weights.
+  - Hybrid `SPECTER2` + `BM25` retrieval, offline benchmark evaluation, FastAPI, and Streamlit UI ship in Phases 2–3.
 
 ## Documentation
 

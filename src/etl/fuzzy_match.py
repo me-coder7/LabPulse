@@ -18,12 +18,14 @@ _INST_ALIASES = {
     "university of washington seattle": "university of washington",
     "massachusetts inst of technology": "massachusetts institute of technology",
     "california inst of technology": "california institute of technology",
+    "william marsh rice university": "rice university",
+    "president and fellows of harvard college": "harvard university",
 }
 
 
 def normalize_institution(name: str) -> str:
     """Normalize university/awardee names for campus-safe fuzzy comparison."""
-    s = re.sub(r"\s+", " ", re.sub(r"[,.\-/'\"]+", " ", (name or "").lower())).strip()
+    s = re.sub(r"\s+", " ", re.sub(r"[,.\-\u2013\u2014/'\"]+", " ", (name or "").lower())).strip()
     if s in _INST_ALIASES:
         return _INST_ALIASES[s]
     for prefix in ("the board of trustees of ", "board of trustees of ", "the regents of ", "regents of ", "trustees of "):

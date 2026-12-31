@@ -203,6 +203,8 @@ def run_grant_etl(
             checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
             checkpoint_path.write_text(json.dumps({"completed_ids": sorted(done_ids)}, indent=2), encoding="utf-8")
 
+        with conn:
+            conn.execute("DELETE FROM grants WHERE end_date <= ?;", (today_iso,))
         grant_rows = conn.execute("SELECT professor_id, end_date FROM grants WHERE end_date > ?;", (today_iso,)).fetchall()
         max_runway: dict[str, float] = {}
         for g in grant_rows:

@@ -2,6 +2,13 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2026-12-31 (Phase 1 Complete — Tag `v0.1-etl`)
+
+- Resumed OpenAlex ingestion across all `50` seed universities (`30` US, `12` EU, `8` IN), populating `4,958` active CS/AI professors (`2,959` `US_FEDERAL_CHECKED`, `1,999` `OUT_OF_SCOPE`) and `45,422` unique papers (`100.0%` valid DOIs, `0` empty abstracts).
+- Re-ran `src/etl/compute_velocity.py --no-backfill` across `39,031` 24-month works (`3,497` nonzero velocity PIs, `mean = 3.05`, `max = 27`, `1,026` single-author works skipped, `59` alphabetical-order PIs flagged).
+- Completed NSF Awards + NIH RePORTER v2 active grant matching across all `2,959` US faculty (`896` active grants: `777` NSF, `119` NIH across `587` PIs; `max_us_grant_runway_months = 84.01`), added en-dash normalization in `src/etl/fuzzy_match.py`, and pruned rollover-expired grants in `src/etl/fetch_grants.py`.
+- Validated full relational and scope integrity via `src/etl/validate_db.py`, confirming `phase_1_gate_met: true` in `data/etl_report.json` with `N = 13` unit tests passing (`pytest -v`).
+
 ## 2026-12-30 (Phase 1B/1C — Velocity & NSF/NIH Grant Join)
 
 - Implemented `src/etl/compute_velocity.py` (`FR-04`, `WF-01` Step 2) to count unique 24-month junior first-authors where the PI is last author, skip single-author works (`123` skipped), and flag suspected alphabetical-order theory PIs (`12` flagged).

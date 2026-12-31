@@ -115,6 +115,22 @@ def test_run_grant_etl_and_validate_db(tmp_path: Path) -> None:
     assert report["phase_1_gate_met"] is False  # < 3000 PIs in fixture
     assert json.loads(report_path.read_text(encoding="utf-8"))["valid_doi_pct"] == 100.0
 
+    # Pre-existing grant that has since expired must be pruned on re-run.
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO grants VALUES (?, ?, ?, ?, ?, ?, ?);",
+                ("EXPIRED-PREV", "A1", "NSF", "Old Grant", 1000.0, "2020-01-01", 0.99),
+            )
+    finally:
+        conn.close()
+    run_grant_etl(
+        db_path=db_path, checkpoint_path=ckpt_path, workers=1, reset_checkpoint=False,
+        client=_FakeGrantClient(),  # type: ignore[arg-type]
+    )
+    assert validate_and_export_report(db_path=db_path, report_path=report_path)["total_active_grants"] == 2
+
     # Injecting an invalid DOI must fail strict validation.
     conn = get_connection(db_path)
     try:

@@ -1,24 +1,32 @@
 {
-  "generated_at": "2026-12-30T16:43:11Z",
-  "total_professors": 763,
-  "total_papers": 8050,
+  "generated_at": "2026-12-31T13:16:32Z",
+  "total_professors": 4958,
+  "total_papers": 45422,
   "valid_doi_pct": 100.0,
   "empty_abstract_count": 0,
   "professors_by_country": {
-    "US": 763
+    "US": 2959,
+    "IN": 800,
+    "GB": 500,
+    "NL": 200,
+    "CH": 199,
+    "DE": 100,
+    "FR": 100,
+    "SE": 100
   },
   "professors_by_grant_scope": {
-    "US_FEDERAL_CHECKED": 763
+    "OUT_OF_SCOPE": 1999,
+    "US_FEDERAL_CHECKED": 2959
   },
-  "total_active_grants": 183,
+  "total_active_grants": 896,
   "active_grants_by_agency": {
-    "NIH": 16,
-    "NSF": 167
+    "NIH": 119,
+    "NSF": 777
   },
-  "professors_with_active_grants": 138,
-  "mean_new_first_authors_24m": 3.36,
-  "max_new_first_authors_24m": 26,
-  "mean_us_grant_runway_months": 3.68,
-  "max_us_grant_runway_months": 84.04,
-  "phase_1_gate_met": false
+  "professors_with_active_grants": 587,
+  "mean_new_first_authors_24m": 3.05,
+  "max_new_first_authors_24m": 27,
+  "mean_us_grant_runway_months": 4.24,
+  "max_us_grant_runway_months": 84.01,
+  "phase_1_gate_met": true
 }
