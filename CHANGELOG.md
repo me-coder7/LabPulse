@@ -2,6 +2,12 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2026-12-31 (Phase 2 Complete — Tag `v0.2-eval`)
+
+- Verified `allenai/specter2` (`Stack[proximity]`, cosine `0.959859` vs base; `1.000000` alignment check across Colab rows) and `allenai/specter2_adhoc_query` (`Stack[adhoc_query]`) activation.
+- Synced all `45,422` Colab-encoded embeddings (`[45422, 768]` `float32`, `data/embeddings.npy`) into `data/labpulse.db` (`papers.embedding_row_idx`) and built `data/bm25.pkl`.
+- Ran `python eval/run_benchmark.py --smoke-live` across all `4,958` professors (`3` CS/AI student queries): measured **`p50 = 272.90 ms`** and **`p95 = 355.87 ms`** end-to-end latency (`N = 23` unit tests passing in `pytest -v`).
+
 ## 2026-12-31 (Phase 2B — Offline Eval Gate & JSONL/Artifact Hardening)
 
 - Implemented `eval/run_benchmark.py` and `tests/test_eval.py` against `niharshah/goldstandard-reviewer-paper-match` (`d_20_1`, `58` reviewers, `463` queries, `1,653` untied pairs) and logged reproducible metrics to `eval/results.json`: `hybrid_rrf` achieved `0.3342` overall error (`297.28 ms` p95), outperforming `bm25_only` (`0.3479`) and `specter2_only` (`0.3382`).

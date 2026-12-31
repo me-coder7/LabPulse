@@ -25,17 +25,17 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
    - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
 
-### Current Status & Known Scope Boundaries (Phase 2A — Retrieval & Scoring)
+### Current Status & Known Scope Boundaries (Phase 2 Complete — `v0.2-eval`)
 
 - **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
 - **Phase 1 (`v0.1-etl`):** Populated `4,958` active CS/AI professors across `50` seeded universities (`2,959` US, `1,199` EU, `800` India), `45,422` unique 36-month papers (`100.0%` valid DOIs), 24-month author velocity (`mean = 3.05`, `max = 27`), and `896` active federal grants (`777` NSF, `119` NIH across `587` US faculty) — `phase_1_gate_met: true` in [`data/etl_report.json`](data/etl_report.json).
-- **Phase 2A (Hybrid Retrieval & Transparent Scoring):**
-  - Implemented `SPECTER2` corpus (`allenai/specter2_base` + `allenai/specter2` proximity adapter) and CPU query encoder (`allenai/specter2_adhoc_query`, `31.3 ms` warm CPU latency) in `src/retrieval/encode_corpus.py` and `src/retrieval/encoder.py`.
-  - Implemented `BM25` + cosine RRF (`k = 60`) aggregation in `src/retrieval/hybrid.py` and log-scaled transparent scoring with non-US weight re-normalization (`0.73` / `0.27`) in `src/ranking/scorer.py` (`N = 20` offline unit tests passing).
-  - Exported all `45,422` papers to `data/raw/papers_to_encode.jsonl` ready for Colab T4 GPU encoding (`--encode` -> `data/embeddings.npy` -> `--sync-db`).
+- **Phase 2 (`v0.2-eval` — Hybrid `SPECTER2` + `BM25` Retrieval & Offline Benchmark):**
+  - Encoded all `45,422` papers into L2-normalized `[45422, 768]` `float32` vectors (`data/embeddings.npy`), synced `embedding_row_idx` in `data/labpulse.db`, and built `data/bm25.pkl`.
+  - Offline benchmark on `niharshah/goldstandard-reviewer-paper-match` (`d_20_1`, `58` reviewers, `463` queries, `1,653` untied pairs; [`eval/results.json`](eval/results.json)): `hybrid_rrf` (`k = 60`) achieved **`0.3342`** overall pairwise error (`0.2238` easy `|diff| >= 2`, `0.3386` hard `|diff| == 1`), beating `bm25_only` (`0.3479`) and `specter2_only` (`0.3382`).
+  - Live `4,958`-professor CPU smoke test (`3` queries) achieved **`p50 = 272.90 ms`** and **`p95 = 355.87 ms`** end-to-end latency (`N = 23` unit tests passing).
 - **Documented Limitations:**
   - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. All `1,999` non-US professors across Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks (`0` grants linked, `active_grant_runway_months IS NULL`) and scored on re-normalized method fit + student influx weights.
-  - Full-corpus `embeddings.npy` encoding, offline benchmark (`eval/run_benchmark.py`), FastAPI, and Streamlit UI ship next in Phases 2B–3.
+  - On exact `|diff| == 1` pairs (`N = 251`) in the offline benchmark, `bm25_only` (`0.3307`) slightly outperformed `hybrid_rrf` (`0.3386`), while `specter2_only` led on `0 < |diff| <= 1` (`0.3856`). FastAPI service and Streamlit UI ship next in Phase 3 (`v1.0-launch`).
 
 ## Documentation
 
