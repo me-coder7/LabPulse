@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/fitcard.tsx","./src/components/headerbar.tsx","./src/components/searchcomposer.tsx","./src/components/shortlistdrawer.tsx","./src/components/skeletoncards.tsx","./src/components/transparencydrawer.tsx"],"version":"5.9.3"}

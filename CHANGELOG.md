@@ -2,6 +2,14 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2027-01-01 (React + Tailwind Frontend, FastAPI SPA Serving & 2-Stage Dockerfile)
+
+- Built editorial light-mode **React + TypeScript + Vite + Tailwind CSS (`@tailwindcss/vite`) + `lucide-react`** frontend under `frontend/src/`:
+  - `HeaderBar` with live `/api/health` corpus trust pill (`Faculty · Papers · Active Grants`), `Shortlist (N)` drawer trigger, and `Data & Model Transparency` modal trigger.
+  - `SearchComposer` with clickable sample-profile pills, segmented Region (`All`/`US`/`EU`/`India`), Paper Recency dropdown, `Verified Grants Only` toggle switch, skeleton loading cards, and crisp `FitCard` layout (micro-bars with non-US out-of-scope note instead of a zero bar, emerald grant pills, DOI paper links + matched keyword chips, client-side Shortlist drawer with CSV/Markdown export, 1-click Outreach Hook copy, and inline `Not Relevant` feedback pills).
+- Updated `src/api/main.py` (`231` lines) with `CORSMiddleware` for Vite dev (`localhost:5173`) and `_attach_frontend()` serving `frontend/dist/` assets and SPA fallback while isolating `/api/*` 404s; added unit test coverage in `tests/test_api.py` (`30 passed` in `pytest -v`).
+- Replaced `Dockerfile` with a 2-stage build (`node:20-slim` compiling `frontend/dist/` -> `python:3.13-slim` installing PyPI + `--extra-index-url https://download.pytorch.org/whl/cpu` and launching `uvicorn src.api.main:app --host 0.0.0.0 --port 7860`); added `frontend/node_modules/` and `frontend/dist/` to `.gitignore` and created `.dockerignore`. Kept `app/streamlit_app.py` untouched as an optional fallback.
+
 ## 2027-01-01 (Persistent Telemetry Backup, Audit CLI & Dockerfile Hardening)
 
 - Added persistent Hugging Face Dataset JSONL backup & startup restore in `src/api/telemetry.py` (`restore_telemetry_backup()` hooked into `LabPulseEngine.__init__` in `src/api/main.py`): when `HF_TELEMETRY_REPO` + `HF_TOKEN` are set, events append locally to `data/telemetry_events.jsonl` (gitignored via `data/*.jsonl`), upload in background daemon threads via `HfApi().upload_file(...)`, pull/re-hydrate across container restarts, and isolate sync failures silently.

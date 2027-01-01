@@ -1,4 +1,4 @@
-"""FastAPI retrieval & telemetry service plus reusable in-process LabPulseEngine."""
+"""FastAPI retrieval & telemetry service, static SPA serving, and LabPulseEngine."""
 
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ from typing import Any, Literal
 import uuid
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -24,6 +27,7 @@ from src.retrieval.hybrid import DEFAULT_BM25_PATH, RRF_K, BM25CorpusIndex, comp
 DEFAULT_EMBEDDINGS_PATH = Path("data") / "embeddings.npy"
 DEFAULT_ETL_REPORT_PATH = Path("data") / "etl_report.json"
 DEFAULT_EVAL_RESULTS_PATH = Path("eval") / "results.json"
+DEFAULT_FRONTEND_DIST = Path("frontend") / "dist"
 
 
 class MatchRequest(BaseModel):
@@ -57,19 +61,15 @@ class LabPulseEngine:
         embeddings: np.ndarray | None = None,
         encoder: Any | None = None,
     ) -> None:
-        self.db_path = db_path
-        self.embeddings_path = embeddings_path
-        self.bm25_path = bm25_path
-        self.etl_report_path = etl_report_path
-        self.eval_results_path = eval_results_path
+        self.db_path, self.embeddings_path, self.bm25_path = db_path, embeddings_path, bm25_path
+        self.etl_report_path, self.eval_results_path = etl_report_path, eval_results_path
 
         init_db(db_path)
         restore_telemetry_backup(db_path=db_path)
         conn = get_connection(db_path)
         try:
             self.prof_meta: dict[str, dict[str, Any]] = {
-                r["professor_id"]: dict(r)
-                for r in conn.execute("SELECT * FROM professors;").fetchall()
+                r["professor_id"]: dict(r) for r in conn.execute("SELECT * FROM professors;").fetchall()
             }
             self.grants_by_prof: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for g in conn.execute("SELECT * FROM grants ORDER BY end_date DESC;").fetchall():
@@ -77,14 +77,8 @@ class LabPulseEngine:
         finally:
             conn.close()
 
-        self.max_grant_runway = max(
-            (float(m.get("active_grant_runway_months") or 0.0) for m in self.prof_meta.values()),
-            default=0.0,
-        )
-        self.max_velocity = max(
-            (int(m.get("new_first_authors_24m") or 0) for m in self.prof_meta.values()),
-            default=0,
-        )
+        self.max_grant_runway = max((float(m.get("active_grant_runway_months") or 0.0) for m in self.prof_meta.values()), default=0.0)
+        self.max_velocity = max((int(m.get("new_first_authors_24m") or 0) for m in self.prof_meta.values()), default=0)
         self.corpus = corpus if corpus is not None else load_or_build_bm25(db_path=db_path, cache_path=bm25_path)
         if embeddings is not None:
             self.embeddings: np.ndarray | None = embeddings
@@ -131,22 +125,12 @@ class LabPulseEngine:
         q_vec = self.encoder.encode(req.query)
         eligible = self._eligible_professors(req.region_filter, req.grant_only)
         rrf_rows = compute_hybrid_rrf(
-            query_text=req.query,
-            query_vec=q_vec,
-            corpus=self.corpus,
-            embeddings=self.embeddings,
-            top_k_track=150,
-            rrf_k=RRF_K,
-            min_pub_year=req.min_pub_year,
-            eligible_prof_ids=eligible,
+            query_text=req.query, query_vec=q_vec, corpus=self.corpus, embeddings=self.embeddings,
+            top_k_track=150, rrf_k=RRF_K, min_pub_year=req.min_pub_year, eligible_prof_ids=eligible,
         )
         ranked = rank_candidates(
-            candidates=rrf_rows,
-            prof_metadata=self.prof_meta,
-            region_filter=req.region_filter,
-            grant_only=req.grant_only,
-            top_k=req.top_k,
-            max_grant_runway=self.max_grant_runway,
+            candidates=rrf_rows, prof_metadata=self.prof_meta, region_filter=req.region_filter,
+            grant_only=req.grant_only, top_k=req.top_k, max_grant_runway=self.max_grant_runway,
             max_velocity=self.max_velocity,
         )
 
@@ -169,36 +153,47 @@ class LabPulseEngine:
 
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         query_id = log_query(
-            db_path=self.db_path,
-            session_id=session_id,
-            query_text_len=len(req.query),
-            region_filter=req.region_filter,
-            latency_ms=latency_ms,
+            db_path=self.db_path, session_id=session_id, query_text_len=len(req.query),
+            region_filter=req.region_filter, latency_ms=latency_ms,
             top5_professor_ids=[c["professor_id"] for c in results[:5]],
         )
         return {
-            "query_id": query_id,
-            "session_id": session_id,
-            "latency_ms": latency_ms,
-            "total_candidates": len(rrf_rows),
-            "results": results,
+            "query_id": query_id, "session_id": session_id, "latency_ms": latency_ms,
+            "total_candidates": len(rrf_rows), "results": results,
         }
 
     def record_feedback(self, req: FeedbackRequest) -> dict[str, str]:
         """Persist a feedback click into feedback_events."""
         event_id = log_feedback(
-            db_path=self.db_path,
-            query_id=req.query_id,
-            professor_id=req.professor_id,
-            rank_position=req.rank_position,
-            action=req.action,
-            reject_reason=req.reject_reason,
+            db_path=self.db_path, query_id=req.query_id, professor_id=req.professor_id,
+            rank_position=req.rank_position, action=req.action, reject_reason=req.reject_reason,
         )
         return {"status": "recorded", "event_id": event_id}
 
 
-def create_app(engine: LabPulseEngine | None = None) -> FastAPI:
-    """Create FastAPI application, optionally injecting a mock/test LabPulseEngine."""
+def _attach_frontend(fastapi_app: FastAPI, dist_dir: Path | None) -> None:
+    if dist_dir is None or not (dist_dir / "index.html").is_file():
+        return
+    dist_root = dist_dir.resolve()
+    assets_dir = dist_root / "assets"
+    if assets_dir.is_dir():
+        fastapi_app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    @fastapi_app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API route not found.")
+        candidate = (dist_root / full_path).resolve()
+        if full_path and candidate.is_file() and candidate.is_relative_to(dist_root):
+            return FileResponse(candidate)
+        return FileResponse(dist_root / "index.html")
+
+
+def create_app(
+    engine: LabPulseEngine | None = None,
+    frontend_dist: Path | None = DEFAULT_FRONTEND_DIST,
+) -> FastAPI:
+    """Create FastAPI application, optionally injecting a test LabPulseEngine or dist path."""
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
         if getattr(fastapi_app.state, "engine", None) is None:
@@ -207,6 +202,10 @@ def create_app(engine: LabPulseEngine | None = None) -> FastAPI:
 
     fastapi_app = FastAPI(title="LabPulse API", version="1.0.0", lifespan=lifespan)
     fastapi_app.state.engine = engine
+    fastapi_app.add_middleware(
+        CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_methods=["*"], allow_headers=["*"],
+    )
 
     @fastapi_app.get("/api/health")
     def api_health() -> dict[str, Any]:
@@ -225,6 +224,7 @@ def create_app(engine: LabPulseEngine | None = None) -> FastAPI:
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=404, detail="Unknown query_id or professor_id.") from exc
 
+    _attach_frontend(fastapi_app, frontend_dist)
     return fastapi_app
 
 

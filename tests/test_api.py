@@ -235,3 +235,30 @@ def test_hf_telemetry_jsonl_backup_restore_and_silent_failures(tmp_path: Path, m
     if telemetry_mod._LAST_UPLOAD_THREAD is not None:
         telemetry_mod._LAST_UPLOAD_THREAD.join(timeout=2.0)
     assert qid2
+
+
+def test_spa_serving_and_api_404_isolation(tmp_path: Path) -> None:
+    """Verify FastAPI serves Vite index.html + assets at / while preserving 404 on unknown /api/* routes."""
+    engine, _ = _setup_test_engine(tmp_path)
+    dist_dir = tmp_path / "dist"
+    (dist_dir / "assets").mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html><body>LabPulse SPA</body></html>", encoding="utf-8")
+    (dist_dir / "assets" / "app.js").write_text("console.log('ok');", encoding="utf-8")
+
+    app = create_app(engine=engine, frontend_dist=dist_dir)
+    with TestClient(app) as client:
+        root = client.get("/")
+        assert root.status_code == 200
+        assert "LabPulse SPA" in root.text
+
+        asset = client.get("/assets/app.js")
+        assert asset.status_code == 200
+        assert "console.log" in asset.text
+
+        spa_route = client.get("/shortlist")
+        assert spa_route.status_code == 200
+        assert "LabPulse SPA" in spa_route.text
+
+        api_missing = client.get("/api/does-not-exist")
+        assert api_missing.status_code == 404
+        assert api_missing.json()["detail"] == "API route not found."

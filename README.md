@@ -22,10 +22,10 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 2. **Layer 2 — Hybrid Retrieval & Transparent Scoring (`src/retrieval/`, `src/ranking/`)**
    - Combines dense scientific embeddings (`allenai/specter2` + `allenai/specter2_adhoc_query`) with `BM25` via Reciprocal Rank Fusion (`k = 60`).
    - Scores labs transparently across method fit (`0.55`), grant runway (`0.25`), and 24-month first-author influx (`0.20`), re-normalizing weights (`0.73` / `0.27`) for non-US professors outside NSF/NIH scope so international faculty are never penalized to zero.
-3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
-   - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
+3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `frontend/`)**
+   - FastAPI backend serving a crisp React + TypeScript + Tailwind CSS UI (`frontend/`) surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), client-side Shortlist CSV/Markdown export, and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy). (`app/streamlit_app.py` remains untouched as an optional fallback.)
 
-### Current Status & Known Scope Boundaries (Phase 3 Complete — App & Deployment Ready)
+### Current Status & Known Scope Boundaries (Phase 3 Complete — React App & Deployment Ready)
 
 - **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
 - **Phase 1 (`v0.1-etl`):** Populated `4,958` active CS/AI professors across `50` seeded universities (`2,959` US, `1,199` EU, `800` India), `45,422` unique 36-month papers (`100.0%` valid DOIs), 24-month author velocity (`mean = 3.05`, `max = 27`), and `896` active federal grants (`777` NSF, `119` NIH across `587` US faculty) — `phase_1_gate_met: true` in [`data/etl_report.json`](data/etl_report.json).
@@ -36,8 +36,8 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 - **Phase 3 (FastAPI Telemetry, Streamlit UI & HF Spaces Container):**
   - Deduplicated overlapping paper titles (e.g., arXiv + conference versions) in [`src/retrieval/hybrid.py`](src/retrieval/hybrid.py) before ranking and Fit Card rendering, preferring newest publication year.
   - Built FastAPI service ([`src/api/main.py`](src/api/main.py)) and telemetry store ([`src/api/telemetry.py`](src/api/telemetry.py)) exposing `GET /api/health`, `POST /api/match`, `POST /api/feedback`, and zero-LLM-cost `build_outreach_hook()`.
-  - Built [`app/streamlit_app.py`](app/streamlit_app.py) with sample research profiles, Region / Paper Recency / `Verified Active Grant Only` filters, Auditable Fit Cards, 1-click feedback + outreach hooks, and an expandable **Model & Data Limitations** drawer.
-  - Added Hugging Face Spaces [`Dockerfile`](Dockerfile) (port `7860`) and updated [`scripts/download_artifacts.py`](scripts/download_artifacts.py) (`HF_DATASET_REPO` + `--build-bm25`); `26/26` unit tests passing in `pytest -v`.
+  - Built editorial React + Vite + Tailwind UI ([`frontend/src/`](frontend/src/App.tsx)) with live `/api/health` stats, sample profile pills, Region / Recency / `Verified Grants Only` filters, Auditable Fit Cards, Shortlist CSV/Markdown export drawer, 1-click feedback + outreach hooks, and a **Data & Model Transparency** modal.
+  - Added multi-stage Hugging Face Spaces [`Dockerfile`](Dockerfile) (`node:20-slim` -> `python:3.13-slim`, port `7860`, `uvicorn src.api.main:app`) and updated [`scripts/download_artifacts.py`](scripts/download_artifacts.py) (`HF_DATASET_REPO` + `--build-bm25`); `30/30` unit tests passing in `pytest -v`.
 - **Documented Limitations:**
   - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. All `1,999` non-US professors across Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks (`0` grants linked, `active_grant_runway_months IS NULL`) and scored on re-normalized method fit (`0.73`) + student influx (`0.27`) weights.
   - On exact `|diff| == 1` pairs (`N = 251`) in the offline benchmark, `bm25_only` (`0.3307`) slightly outperformed `hybrid_rrf` (`0.3386`), while `specter2_only` led on `0 < |diff| <= 1` (`0.3856`).
@@ -84,14 +84,19 @@ python -m src.retrieval.encode_corpus --sync-db
 # 9. Run the unit test suite
 pytest -v
 
-# 10. Launch the Streamlit UI (in-process engine) or FastAPI backend
-streamlit run app/streamlit_app.py
+# 10. Build the React UI and launch FastAPI (serves React SPA + /api/* at http://localhost:8000)
+Push-Location frontend; npm ci; npm run build; Pop-Location
 uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+
+# Optional local frontend dev mode (run alongside uvicorn on :8000):
+# Push-Location frontend; npm run dev; Pop-Location
+# Optional legacy fallback UI:
+# streamlit run app/streamlit_app.py
 ```
 
 ## Hugging Face Spaces Deployment & Persistent Telemetry
 
-[`Dockerfile`](Dockerfile) exposes port `7860`, configures a non-root UID `1000` user with write access to `/app/data`, installs CPU-only `torch` via `--extra-index-url https://download.pytorch.org/whl/cpu`, and runs `python scripts/download_artifacts.py --build-bm25 && streamlit run app/streamlit_app.py --server.port=7860 --server.address=0.0.0.0`.
+[`Dockerfile`](Dockerfile) uses a 2-stage build (`node:20-slim` compiling `frontend/dist/` -> `python:3.13-slim` with UID `1000` user owning `/app/data`), installs CPU-only `torch` via `--extra-index-url https://download.pytorch.org/whl/cpu`, exposes port `7860`, and runs `python scripts/download_artifacts.py --build-bm25 && uvicorn src.api.main:app --host 0.0.0.0 --port 7860`.
 
 - Set `HF_DATASET_REPO` (or `LABPULSE_DB_URL` / `LABPULSE_EMBEDDINGS_URL`) in Space settings so precomputed `labpulse.db` and `embeddings.npy` download at startup without storing large binaries in Git.
 - Optionally set `HF_TELEMETRY_REPO` (private HF Dataset repo) and `HF_TOKEN` so `query_logs` and `feedback_events` append to `data/telemetry_events.jsonl`, sync to HF in non-blocking background threads, and re-hydrate on container restarts.
