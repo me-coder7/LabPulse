@@ -84,9 +84,10 @@ python -m src.retrieval.encode_corpus --sync-db
 # 9. Run the unit test suite
 pytest -v
 
-# 10. Build the React UI and launch FastAPI (serves React SPA + /api/* at http://localhost:8000)
-Push-Location frontend; npm ci; npm run build; Pop-Location
-uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+# 10. Build the React UI (tracked in frontend/dist/) and launch FastAPI on port 7860 or 8000
+python app.py
+# Or run uvicorn directly:
+# uvicorn src.api.main:app --host 0.0.0.0 --port 8000
 
 # Optional local frontend dev mode (run alongside uvicorn on :8000):
 # Push-Location frontend; npm run dev; Pop-Location
@@ -96,7 +97,7 @@ uvicorn src.api.main:app --host 0.0.0.0 --port 8000
 
 ## Hugging Face Spaces Deployment & Persistent Telemetry
 
-[`Dockerfile`](Dockerfile) uses a 2-stage build (`node:20-slim` compiling `frontend/dist/` -> `python:3.13-slim` with UID `1000` user owning `/app/data`), installs CPU-only `torch` via `--extra-index-url https://download.pytorch.org/whl/cpu`, exposes port `7860`, and runs `python scripts/download_artifacts.py --build-bm25 && uvicorn src.api.main:app --host 0.0.0.0 --port 7860`.
+[`app.py`](app.py) serves the free **Gradio SDK (CPU Basic)** Space directly on port `7860` by running `ensure_artifacts(build_bm25=True)` and launching FastAPI (`src.api.main:app`) with the prebuilt React bundle in `frontend/dist/` ([`Dockerfile`](Dockerfile) also remains ready for 2-stage Docker deployments). `requirements.txt` includes `--extra-index-url https://download.pytorch.org/whl/cpu` for lightweight CPU `torch` installation.
 
 - Set `HF_DATASET_REPO` (or `LABPULSE_DB_URL` / `LABPULSE_EMBEDDINGS_URL`) in Space settings so precomputed `labpulse.db` and `embeddings.npy` download at startup without storing large binaries in Git.
 - Optionally set `HF_TELEMETRY_REPO` (private HF Dataset repo) and `HF_TOKEN` so `query_logs` and `feedback_events` append to `data/telemetry_events.jsonl`, sync to HF in non-blocking background threads, and re-hydrate on container restarts.

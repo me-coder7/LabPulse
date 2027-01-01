@@ -2,6 +2,12 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2027-01-01 (Free HF Gradio Space Entrypoint & Tracked Dist Bundle)
+
+- Added root `app.py` (`25` lines) calling `ensure_artifacts(build_bm25=True)` and launching `uvicorn.run("src.api.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))` so free Hugging Face Gradio SDK Spaces serve the React + FastAPI app directly on port `7860`.
+- Removed `frontend/dist/` from `.gitignore` (keeping `frontend/node_modules/` ignored) and tracked the built Vite bundle (`~295 KB`) so Python-only Spaces require zero Node.js build steps.
+- Prepended `--extra-index-url https://download.pytorch.org/whl/cpu` to `requirements.txt` for automatic CPU-only PyTorch wheel installation on HF Spaces.
+
 ## 2027-01-01 (React + Tailwind Frontend, FastAPI SPA Serving & 2-Stage Dockerfile)
 
 - Built editorial light-mode **React + TypeScript + Vite + Tailwind CSS (`@tailwindcss/vite`) + `lucide-react`** frontend under `frontend/src/`:

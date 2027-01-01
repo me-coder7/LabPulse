@@ -1,3 +1,5 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 # Core ETL & matching
 requests==2.34.2
 rapidfuzz==4.0.1
