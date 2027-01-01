@@ -1,0 +1,147 @@
+"""Offline FastAPI and telemetry persistence tests using TestClient."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import numpy as np
+import pytest
+
+from src.api.main import LabPulseEngine, create_app
+from src.api.telemetry import VALID_REJECT_REASONS, build_outreach_hook
+from src.db.schema import get_connection, init_db
+
+
+class _FakeEncoder:
+    def encode(self, text: str) -> np.ndarray:
+        return np.array([0.95, 0.31, 0.0], dtype=np.float32)
+
+
+def _setup_test_engine(tmp_path: Path) -> tuple[LabPulseEngine, Path]:
+    db_path = tmp_path / "api_test.db"
+    emb_path = tmp_path / "embeddings.npy"
+    bm25_path = tmp_path / "bm25.pkl"
+    etl_path = tmp_path / "etl_report.json"
+    eval_path = tmp_path / "results.json"
+
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO professors VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                ("P_US", "Ada Funded", "MIT", "US", "https://openalex.org/P_US", 8, "US_FEDERAL_CHECKED", 24.0, "2027-01-01T00:00:00Z"),
+            )
+            conn.execute(
+                "INSERT INTO professors VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                ("P_EU", "Alan Europe", "University of Oxford", "GB", "https://openalex.org/P_EU", 6, "OUT_OF_SCOPE", None, "2027-01-01T00:00:00Z"),
+            )
+            conn.execute(
+                "INSERT INTO papers VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+                ("W1", "P_US", "https://doi.org/10.1000/w1", "Diffusion Policy for Robotics", "Diffusion visuomotor robotic policy.", 2026, 1, 0),
+            )
+            conn.execute(
+                "INSERT INTO papers VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+                ("W2", "P_EU", "https://doi.org/10.1000/w2", "Equivariant Flow Matching", "Flow matching diffusion proteins.", 2026, 1, 1),
+            )
+            conn.execute(
+                "INSERT INTO grants VALUES (?, ?, ?, ?, ?, ?, ?);",
+                ("2500001", "P_US", "NSF", "Robot Diffusion Grant", 500000.0, "2029-01-01", 0.99),
+            )
+    finally:
+        conn.close()
+
+    np.save(emb_path, np.array([[0.95, 0.31, 0.0], [0.92, 0.39, 0.0]], dtype=np.float32))
+    etl_path.write_text('{"total_professors": 2, "total_papers": 2}', encoding="utf-8")
+    eval_path.write_text('{"strategies": {}}', encoding="utf-8")
+
+    engine = LabPulseEngine(
+        db_path=db_path, embeddings_path=emb_path, bm25_path=bm25_path,
+        etl_report_path=etl_path, eval_results_path=eval_path, encoder=_FakeEncoder(),
+    )
+    return engine, db_path
+
+
+def test_api_health_match_and_feedback_persistence(tmp_path: Path) -> None:
+    """Verify /api/health, /api/match Fit Cards + query_logs, and /api/feedback persistence."""
+    engine, db_path = _setup_test_engine(tmp_path)
+    app = create_app(engine=engine)
+
+    with TestClient(app) as client:
+        h = client.get("/api/health")
+        assert h.status_code == 200
+        assert h.json()["professors_count"] == 2
+        assert h.json()["embeddings_shape"] == [2, 3]
+
+        m = client.post("/api/match", json={
+            "query": "diffusion visuomotor policy robotics",
+            "region_filter": "ALL",
+            "grant_only": False,
+            "top_k": 5,
+        })
+        assert m.status_code == 200
+        body = m.json()
+        assert body["query_id"]
+        assert len(body["results"]) == 2
+        cards = {c["professor_id"]: c for c in body["results"]}
+        assert "NSF 2500001" in cards["P_US"]["grant_badge"]
+        assert cards["P_EU"]["grant_badge"] == "Grant data not in NSF/NIH scope — verify lab page"
+        assert "Dear Prof." in cards["P_US"]["outreach_hook"]
+
+        # Region + grant_only filter test
+        eu_only = client.post("/api/match", json={"query": "flow matching diffusion", "region_filter": "EU"}).json()
+        assert [c["professor_id"] for c in eu_only["results"]] == ["P_EU"]
+        grant_only = client.post("/api/match", json={"query": "diffusion", "grant_only": True}).json()
+        assert [c["professor_id"] for c in grant_only["results"]] == ["P_US"]
+
+        # Valid shortlist feedback
+        fb1 = client.post("/api/feedback", json={
+            "query_id": body["query_id"],
+            "professor_id": "P_US",
+            "rank_position": 1,
+            "action": "shortlist",
+        })
+        assert fb1.status_code == 200
+
+        # Valid not_relevant feedback with Wrong Affiliation
+        fb2 = client.post("/api/feedback", json={
+            "query_id": body["query_id"],
+            "professor_id": "P_EU",
+            "rank_position": 2,
+            "action": "not_relevant",
+            "reject_reason": "Wrong Affiliation",
+        })
+        assert fb2.status_code == 200
+
+        # Invalid reject_reason -> 422; unknown query_id -> 404
+        bad_reason = client.post("/api/feedback", json={
+            "query_id": body["query_id"], "professor_id": "P_US", "rank_position": 1,
+            "action": "not_relevant", "reject_reason": "Invalid Reason",
+        })
+        assert bad_reason.status_code == 422
+        missing_q = client.post("/api/feedback", json={
+            "query_id": "no-such-query", "professor_id": "P_US", "rank_position": 1, "action": "shortlist",
+        })
+        assert missing_q.status_code == 404
+
+    conn = get_connection(db_path)
+    try:
+        q_rows = conn.execute("SELECT * FROM query_logs;").fetchall()
+        f_rows = conn.execute("SELECT * FROM feedback_events ORDER BY rowid;").fetchall()
+    finally:
+        conn.close()
+
+    assert len(q_rows) == 3
+    assert len(json.loads(q_rows[0]["top5_professor_ids"])) == 2
+    assert len(f_rows) == 2
+    assert f_rows[1]["reject_reason"] == "Wrong Affiliation"
+    assert "Wrong Affiliation" in VALID_REJECT_REASONS
+
+
+def test_outreach_hook_handles_empty_papers() -> None:
+    """Verify outreach hook falls back cleanly without papers."""
+    hook = build_outreach_hook("Jane Doe", [], "graph neural networks")
+    assert "Dear Prof. Doe" in hook
+    assert "graph" in hook

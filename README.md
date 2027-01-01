@@ -25,17 +25,22 @@ LabPulse is organized into three auditable layers (see [`docs/01_MASTER_SRS.md`]
 3. **Layer 3 — Auditable Fit Cards & Telemetry (`src/api/`, `app/`)**
    - FastAPI backend and Streamlit UI surfacing verbatim OpenAlex DOI links, verified grant badges (or an explicit out-of-scope notice), and 1-click user feedback (`shortlist`, `copy_hook`, `not_relevant` + reason taxonomy).
 
-### Current Status & Known Scope Boundaries (Phase 2 Complete — `v0.2-eval`)
+### Current Status & Known Scope Boundaries (Phase 3 Complete — App & Deployment Ready)
 
 - **Phase 0 (`v0.0-init`):** Repository scaffold, planning specs, 50-university seed dataset, and SQLite schema (`src/db/schema.py`) complete.
 - **Phase 1 (`v0.1-etl`):** Populated `4,958` active CS/AI professors across `50` seeded universities (`2,959` US, `1,199` EU, `800` India), `45,422` unique 36-month papers (`100.0%` valid DOIs), 24-month author velocity (`mean = 3.05`, `max = 27`), and `896` active federal grants (`777` NSF, `119` NIH across `587` US faculty) — `phase_1_gate_met: true` in [`data/etl_report.json`](data/etl_report.json).
 - **Phase 2 (`v0.2-eval` — Hybrid `SPECTER2` + `BM25` Retrieval & Offline Benchmark):**
   - Encoded all `45,422` papers into L2-normalized `[45422, 768]` `float32` vectors (`data/embeddings.npy`), synced `embedding_row_idx` in `data/labpulse.db`, and built `data/bm25.pkl`.
   - Offline benchmark on `niharshah/goldstandard-reviewer-paper-match` (`d_20_1`, `58` reviewers, `463` queries, `1,653` untied pairs; [`eval/results.json`](eval/results.json)): `hybrid_rrf` (`k = 60`) achieved **`0.3342`** overall pairwise error (`0.2238` easy `|diff| >= 2`, `0.3386` hard `|diff| == 1`), beating `bm25_only` (`0.3479`) and `specter2_only` (`0.3382`).
-  - Live `4,958`-professor CPU smoke test (`3` queries) achieved **`p50 = 272.90 ms`** and **`p95 = 355.87 ms`** end-to-end latency (`N = 23` unit tests passing).
+  - Live `4,958`-professor CPU smoke test (`3` queries) achieved **`p50 = 272.90 ms`** and **`p95 = 355.87 ms`** end-to-end latency.
+- **Phase 3 (FastAPI Telemetry, Streamlit UI & HF Spaces Container):**
+  - Deduplicated overlapping paper titles (e.g., arXiv + conference versions) in [`src/retrieval/hybrid.py`](src/retrieval/hybrid.py) before ranking and Fit Card rendering, preferring newest publication year.
+  - Built FastAPI service ([`src/api/main.py`](src/api/main.py)) and telemetry store ([`src/api/telemetry.py`](src/api/telemetry.py)) exposing `GET /api/health`, `POST /api/match`, `POST /api/feedback`, and zero-LLM-cost `build_outreach_hook()`.
+  - Built [`app/streamlit_app.py`](app/streamlit_app.py) with sample research profiles, Region / Paper Recency / `Verified Active Grant Only` filters, Auditable Fit Cards, 1-click feedback + outreach hooks, and an expandable **Model & Data Limitations** drawer.
+  - Added Hugging Face Spaces [`Dockerfile`](Dockerfile) (port `7860`) and updated [`scripts/download_artifacts.py`](scripts/download_artifacts.py) (`HF_DATASET_REPO` + `--build-bm25`); `26/26` unit tests passing in `pytest -v`.
 - **Documented Limitations:**
-  - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. All `1,999` non-US professors across Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks (`0` grants linked, `active_grant_runway_months IS NULL`) and scored on re-normalized method fit + student influx weights.
-  - On exact `|diff| == 1` pairs (`N = 251`) in the offline benchmark, `bm25_only` (`0.3307`) slightly outperformed `hybrid_rrf` (`0.3386`), while `specter2_only` led on `0 < |diff| <= 1` (`0.3856`). FastAPI service and Streamlit UI ship next in Phase 3 (`v1.0-launch`).
+  - NSF Awards and NIH RePORTER cover US-affiliated principal investigators only. All `1,999` non-US professors across Europe and India are tagged `OUT_OF_SCOPE` for federal grant checks (`0` grants linked, `active_grant_runway_months IS NULL`) and scored on re-normalized method fit (`0.73`) + student influx (`0.27`) weights.
+  - On exact `|diff| == 1` pairs (`N = 251`) in the offline benchmark, `bm25_only` (`0.3307`) slightly outperformed `hybrid_rrf` (`0.3386`), while `specter2_only` led on `0 < |diff| <= 1` (`0.3856`).
 
 ## Documentation
 
@@ -78,4 +83,12 @@ python -m src.retrieval.encode_corpus --sync-db
 
 # 9. Run the unit test suite
 pytest -v
+
+# 10. Launch the Streamlit UI (in-process engine) or FastAPI backend
+streamlit run app/streamlit_app.py
+uvicorn src.api.main:app --host 0.0.0.0 --port 8000
 ```
+
+## Hugging Face Spaces Deployment
+
+[`Dockerfile`](Dockerfile) exposes port `7860` and runs `python scripts/download_artifacts.py --build-bm25 && streamlit run app/streamlit_app.py --server.port=7860 --server.address=0.0.0.0`. Set `HF_DATASET_REPO` (or `LABPULSE_DB_URL` / `LABPULSE_EMBEDDINGS_URL`) in Space settings so precomputed `labpulse.db` and `embeddings.npy` download at startup without storing large binaries in Git.

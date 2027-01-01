@@ -224,3 +224,53 @@ def test_download_artifacts_skips_present_and_errors_when_unconfigured(tmp_path:
     (tmp_path / "labpulse.db").write_bytes(b"sqlite")
     (tmp_path / "embeddings.npy").write_bytes(b"npy")
     assert ensure_artifacts(data_dir=tmp_path) == {"labpulse.db": "present", "embeddings.npy": "present"}
+
+
+def test_hybrid_rrf_deduplicates_same_title_papers() -> None:
+    """Verify duplicate arXiv + conference titles collapse into one slot in top_papers and aggregation."""
+    dup_papers = [
+        {
+            "paper_id": "W_ARXIV", "professor_id": "P_DUP", "doi_url": "https://doi.org/10.48550/arxiv.2501.0001",
+            "title": "AURA: Risk-Aware Alignment!", "abstract": "Risk-aware alignment for language models.",
+            "pub_year": 2025, "embedding_row_idx": 0,
+        },
+        {
+            "paper_id": "W_CONF", "professor_id": "P_DUP", "doi_url": "https://doi.org/10.1000/conf.2026",
+            "title": "aura risk aware alignment", "abstract": "Risk-aware alignment for language models.",
+            "pub_year": 2026, "embedding_row_idx": 1,
+        },
+        {
+            "paper_id": "W_OTHER", "professor_id": "P_DUP", "doi_url": "https://doi.org/10.1000/other",
+            "title": "Verifiable Reward Modeling", "abstract": "Reward modeling and alignment.",
+            "pub_year": 2026, "embedding_row_idx": 2,
+        },
+        {
+            "paper_id": "W_P2_A", "professor_id": "P_DISTINCT", "doi_url": "https://doi.org/10.1000/p2a",
+            "title": "Risk-Aware Alignment via Preference", "abstract": "Risk-aware alignment and reward models.",
+            "pub_year": 2026, "embedding_row_idx": 3,
+        },
+        {
+            "paper_id": "W_P2_B", "professor_id": "P_DISTINCT", "doi_url": "https://doi.org/10.1000/p2b",
+            "title": "Speculative Decoding with Risk-Aware Reward", "abstract": "Risk-aware alignment and reward decoding.",
+            "pub_year": 2026, "embedding_row_idx": 4,
+        },
+    ]
+    corpus = BM25CorpusIndex.from_papers(dup_papers)
+    emb = np.array([
+        [0.95, 0.31, 0.0],
+        [0.94, 0.34, 0.0],
+        [0.50, 0.86, 0.0],
+        [0.95, 0.31, 0.0],
+        [0.92, 0.39, 0.0],
+    ], dtype=np.float32)
+    q_vec = np.array([0.95, 0.31, 0.0], dtype=np.float32)
+
+    results = compute_hybrid_rrf("risk-aware alignment reward", q_vec, corpus, emb, top_k_track=10)
+    by_pid = {r["professor_id"]: r for r in results}
+    top_ids = [p["paper_id"] for p in by_pid["P_DUP"]["top_papers"]]
+    assert len(top_ids) == 2
+    assert "W_CONF" in top_ids  # newest 2026 version kept over 2025 arXiv duplicate
+    assert "W_OTHER" in top_ids
+    assert "W_ARXIV" not in top_ids
+    # P_DISTINCT has 2 genuinely distinct high-scoring papers, so it beats P_DUP's 1 duplicated + 1 lower paper.
+    assert results[0]["professor_id"] == "P_DISTINCT"

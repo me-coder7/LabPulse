@@ -2,6 +2,14 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2027-01-01 (Phase 3 — FastAPI Telemetry, Streamlit UI & Deployment Prep)
+
+- Updated `src/retrieval/hybrid.py` (`normalize_title()`, `_dedup_track_scores()`, `_select_top_unique_papers()`) to deduplicate overlapping papers by normalized title before top-2 mean aggregation and top-3 Fit Card display, retaining the newest `pub_year` (then highest RRF score), with unit test coverage in `tests/test_retrieval.py`.
+- Implemented `src/api/telemetry.py` and `src/api/main.py` (`LabPulseEngine`, `GET /api/health`, `POST /api/match`, `POST /api/feedback` supporting `shortlist`, `copy_hook`, `not_relevant` + 5 reject reasons including `Wrong Affiliation`), plus deterministic 2-sentence `build_outreach_hook()` and offline `TestClient` tests in `tests/test_api.py` (pinned `httpx2==2.18.4` in `requirements.txt`).
+- Built editorial Streamlit UI in `app/streamlit_app.py` with 3 sample research queries, Region / Paper Recency / `Verified Active Grant Only` filters, Auditable Fit Cards (score bars, OpenAlex DOI links, matched keywords, grant/out-of-scope badges, 1-click feedback + copyable outreach hooks), and expandable `Model & Data Limitations (FR-12)` drawer.
+- Updated `scripts/download_artifacts.py` (`HF_DATASET_REPO` / `LABPULSE_HF_REPO_ID` + `--build-bm25`) and added Hugging Face Spaces `Dockerfile` (port `7860`).
+- Verified `pytest -v` (`26 passed`), live `/api/health` HTTP `200`, `AppTest` sample-query execution (`694.15 ms`), and live headless Streamlit server health check.
+
 ## 2026-12-31 (Phase 2 Complete — Tag `v0.2-eval`)
 
 - Verified `allenai/specter2` (`Stack[proximity]`, cosine `0.959859` vs base; `1.000000` alignment check across Colab rows) and `allenai/specter2_adhoc_query` (`Stack[adhoc_query]`) activation.
