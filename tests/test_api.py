@@ -145,3 +145,93 @@ def test_outreach_hook_handles_empty_papers() -> None:
     hook = build_outreach_hook("Jane Doe", [], "graph neural networks")
     assert "Dear Prof. Doe" in hook
     assert "graph" in hook
+
+
+def test_hf_telemetry_jsonl_backup_restore_and_silent_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify JSONL append, non-blocking HF upload, startup restore, and silent sync errors."""
+    import sys
+    import types
+    import src.api.telemetry as telemetry_mod
+
+    db1 = tmp_path / "run1.db"
+    jsonl1 = tmp_path / "run1.jsonl"
+    init_db(db1)
+    conn = get_connection(db1)
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO professors VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                ("P1", "Ada Lovelace", "MIT", "US", "https://openalex.org/P1", 4, "US_FEDERAL_CHECKED", 12.0, "2027-01-01T00:00:00Z"),
+            )
+    finally:
+        conn.close()
+
+    uploads: list[dict] = []
+
+    class _FakeHfApi:
+        def __init__(self, token: str | None = None) -> None:
+            self.token = token
+
+        def upload_file(self, **kwargs) -> None:
+            uploads.append(kwargs)
+
+    fake_hub = types.SimpleNamespace(HfApi=_FakeHfApi, hf_hub_download=lambda **kwargs: str(jsonl1))
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hub)
+    monkeypatch.setenv("HF_TELEMETRY_REPO", "user/labpulse-telemetry-private")
+    monkeypatch.setenv("HF_TOKEN", "hf_secret_test_token")
+    telemetry_mod.restore_telemetry_backup(db_path=db1, jsonl_path=jsonl1)
+
+    qid = telemetry_mod.log_query(
+        db_path=db1, session_id="sess_1", query_text_len=42, region_filter="US",
+        latency_ms=123.4, top5_professor_ids=["P1"], jsonl_path=jsonl1,
+    )
+    if telemetry_mod._LAST_UPLOAD_THREAD is not None:
+        telemetry_mod._LAST_UPLOAD_THREAD.join(timeout=2.0)
+    telemetry_mod.log_feedback(
+        db_path=db1, query_id=qid, professor_id="P1", rank_position=1,
+        action="shortlist", jsonl_path=jsonl1,
+    )
+    if telemetry_mod._LAST_UPLOAD_THREAD is not None:
+        telemetry_mod._LAST_UPLOAD_THREAD.join(timeout=2.0)
+
+    assert len(uploads) == 2
+    assert uploads[-1]["repo_id"] == "user/labpulse-telemetry-private"
+    assert uploads[-1]["repo_type"] == "dataset"
+    assert jsonl1.is_file()
+    q_rec, f_rec = telemetry_mod.read_jsonl_telemetry(jsonl1)
+    assert len(q_rec) == 1 and len(f_rec) == 1
+
+    # Simulate container restart on a fresh SQLite DB: startup pulls JSONL and restores counts.
+    db2 = tmp_path / "restart.db"
+    jsonl2 = tmp_path / "restart.jsonl"
+    init_db(db2)
+    conn2 = get_connection(db2)
+    try:
+        with conn2:
+            conn2.execute(
+                "INSERT INTO professors VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                ("P1", "Ada Lovelace", "MIT", "US", "https://openalex.org/P1", 4, "US_FEDERAL_CHECKED", 12.0, "2027-01-01T00:00:00Z"),
+            )
+    finally:
+        conn2.close()
+
+    restored = telemetry_mod.restore_telemetry_backup(db_path=db2, jsonl_path=jsonl2)
+    assert restored == {"restored_queries": 1, "restored_feedback": 1}
+
+    # Failing upload or download must fail silently without ever breaking queries/feedback.
+    class _FailingHfApi:
+        def __init__(self, token: str | None = None) -> None:
+            pass
+
+        def upload_file(self, **kwargs) -> None:
+            raise RuntimeError("HF hub unreachable")
+
+    def _failing_download(**kwargs) -> str:
+        raise RuntimeError("HF download failed")
+
+    monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(HfApi=_FailingHfApi, hf_hub_download=_failing_download))
+    assert telemetry_mod.restore_telemetry_backup(db_path=db2, jsonl_path=jsonl2) == {"restored_queries": 0, "restored_feedback": 0}
+    qid2 = telemetry_mod.log_query(db_path=db2, session_id="sess_2", query_text_len=15, latency_ms=50.0, jsonl_path=jsonl2)
+    if telemetry_mod._LAST_UPLOAD_THREAD is not None:
+        telemetry_mod._LAST_UPLOAD_THREAD.join(timeout=2.0)
+    assert qid2

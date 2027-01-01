@@ -89,6 +89,14 @@ streamlit run app/streamlit_app.py
 uvicorn src.api.main:app --host 0.0.0.0 --port 8000
 ```
 
-## Hugging Face Spaces Deployment
+## Hugging Face Spaces Deployment & Persistent Telemetry
 
-[`Dockerfile`](Dockerfile) exposes port `7860` and runs `python scripts/download_artifacts.py --build-bm25 && streamlit run app/streamlit_app.py --server.port=7860 --server.address=0.0.0.0`. Set `HF_DATASET_REPO` (or `LABPULSE_DB_URL` / `LABPULSE_EMBEDDINGS_URL`) in Space settings so precomputed `labpulse.db` and `embeddings.npy` download at startup without storing large binaries in Git.
+[`Dockerfile`](Dockerfile) exposes port `7860`, configures a non-root UID `1000` user with write access to `/app/data`, installs CPU-only `torch` via `--extra-index-url https://download.pytorch.org/whl/cpu`, and runs `python scripts/download_artifacts.py --build-bm25 && streamlit run app/streamlit_app.py --server.port=7860 --server.address=0.0.0.0`.
+
+- Set `HF_DATASET_REPO` (or `LABPULSE_DB_URL` / `LABPULSE_EMBEDDINGS_URL`) in Space settings so precomputed `labpulse.db` and `embeddings.npy` download at startup without storing large binaries in Git.
+- Optionally set `HF_TELEMETRY_REPO` (private HF Dataset repo) and `HF_TOKEN` so `query_logs` and `feedback_events` append to `data/telemetry_events.jsonl`, sync to HF in non-blocking background threads, and re-hydrate on container restarts.
+- Audit collected telemetry locally or from pulled JSONL logs via [`scripts/audit_telemetry.py`](scripts/audit_telemetry.py):
+
+```powershell
+python -m scripts.audit_telemetry --pull-hf --export
+```

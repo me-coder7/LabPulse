@@ -8,5 +8,6 @@ data/*.db-wal
 data/*.db-shm
 data/*.npy
 data/*.pkl
+data/*.jsonl
 data/raw/
 .pytest_cache/

@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 import numpy as np
 from pydantic import BaseModel, Field
 
-from src.api.telemetry import build_outreach_hook, log_feedback, log_query
+from src.api.telemetry import build_outreach_hook, log_feedback, log_query, restore_telemetry_backup
 from src.db.schema import DEFAULT_DB_PATH, get_connection, init_db
 from src.ranking.scorer import country_to_region, rank_candidates
 from src.retrieval.encoder import get_query_encoder
@@ -64,6 +64,7 @@ class LabPulseEngine:
         self.eval_results_path = eval_results_path
 
         init_db(db_path)
+        restore_telemetry_backup(db_path=db_path)
         conn = get_connection(db_path)
         try:
             self.prof_meta: dict[str, dict[str, Any]] = {

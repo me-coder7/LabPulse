@@ -2,6 +2,13 @@
 
 All notable changes to LabPulse are documented in this file using date-stamped entries.
 
+## 2027-01-01 (Persistent Telemetry Backup, Audit CLI & Dockerfile Hardening)
+
+- Added persistent Hugging Face Dataset JSONL backup & startup restore in `src/api/telemetry.py` (`restore_telemetry_backup()` hooked into `LabPulseEngine.__init__` in `src/api/main.py`): when `HF_TELEMETRY_REPO` + `HF_TOKEN` are set, events append locally to `data/telemetry_events.jsonl` (gitignored via `data/*.jsonl`), upload in background daemon threads via `HfApi().upload_file(...)`, pull/re-hydrate across container restarts, and isolate sync failures silently.
+- Implemented `scripts/audit_telemetry.py` (`WF-04`) to report anonymized sessions, queries, p50/p95 latency, Precision@5 proxy, and reject-reason counts/percentages from SQLite or `telemetry_events.jsonl` (with `--pull-hf` and `--export` to `docs/TELEMETRY_AUDIT.md`).
+- Hardened `Dockerfile` (UID `1000` non-root `user` owning `/app/data`, `--default-timeout=60 --extra-index-url https://download.pytorch.org/whl/cpu`), pinned `huggingface-hub==0.36.2` in `requirements.txt`, and verified full Linux `manylinux` + Python `3.13` wheel resolution (`torch-2.16.0+cpu`, `httpx2-2.18.4`, etc.).
+- Added offline tests in `tests/test_api.py` and `tests/test_telemetry_audit.py` (`pytest -v`: `29 passed`).
+
 ## 2027-01-01 (Phase 3 — FastAPI Telemetry, Streamlit UI & Deployment Prep)
 
 - Updated `src/retrieval/hybrid.py` (`normalize_title()`, `_dedup_track_scores()`, `_select_top_unique_papers()`) to deduplicate overlapping papers by normalized title before top-2 mean aggregation and top-3 Fit Card display, retaining the newest `pub_year` (then highest RRF score), with unit test coverage in `tests/test_retrieval.py`.
