@@ -1,3 +1,15 @@
+---
+title: LabPulse
+emoji: 🔬
+colorFrom: blue
+colorTo: green
+sdk: gradio
+sdk_version: 6.15.0
+python_version: 3.13
+app_file: app.py
+pinned: false
+---
+
 # LabPulse
 
 **Active Lab Funding & Method-Level Professor Matcher**
